@@ -1435,6 +1435,11 @@ var STRONG = /얼마|몇\s*(건|번|회|원|개|위)|건수|합계|총액|평균
       P('top', Y + '년 ' + kname + ' 많은 ' + dn.c1 + ' TOP 5');
       if (c1[0]) P('c1month', Y + '년 ' + M + '월 ' + strip(c1[0]) + ' ' + kname + '은?');
       if (c1[1]) P('c1trend', strip(c1[1]) + ' ' + Y + '년 월별 추이');
+      if (R.some(function (r) { return r.kind === K && r.y === Y - 1 && r.m === M; })) P('cmpyy', (Y - 1) + '년 ' + M + '월 대비 ' + Y + '년 ' + M + '월 ' + kname + ' 증감은?');
+      if (M > 2) P('cmp2', Y + '년 ' + (M - 2) + '월 대비 ' + M + '월 ' + kname + ' 증감은?');
+      if (c1[0]) P('cmpc1', ymA + ' 대비 ' + M + '월 ' + strip(c1[0]) + ' ' + kname + ' 증감은?');
+      if (c1[1]) P('cmpc2', ymA + ' 대비 ' + M + '월 ' + strip(c1[1]) + ' ' + kname + ' 증감은?');
+      if (c1[0] && ix.years.indexOf(Y - 1) > -1) P('cmpyc1', (Y - 1) + '년 대비 ' + Y + '년 ' + strip(c1[0]) + ' ' + kname + ' 증감은?');
       if (pt[0]) P('party', strip(pt[0]) + ' ' + Y + '년 ' + kname + ' 내역 보여줘');
       if (pay[0]) P('pay', Y + '년 ' + (/카드/.test(dn.pay) ? '카드' : (/결제수단/.test(dn.pay) ? '결제수단' : (/증권사/.test(dn.pay) ? '증권사' : dn.pay))) + '별 ' + kname + ' 비중');
       if (ow.length > 1) P('owner', Y + '년 ' + strip(ow[0]) + ' ' + kname + ' 합계는?');
@@ -1701,7 +1706,7 @@ function __q3Answer(v){
  return null;
 }
 function __ph(){try{var i=document.getElementById('cbIn');if(i)i.placeholder='예: '+QA3L.examples()[0]}catch(_){}}__ph();try{document.getElementById('cbIn').addEventListener('focus',__ph)}catch(_){}
-/*__faqinst*/(function(){try{function pk(e){var n=e.named?e.named():{},a=arguments;for(var i=1;i<a.length;i++){if(n[a[i]])return n[a[i]]}return null}LedgerQA.faqify(FAQ,[{i:0,eng:function(){return QA3L},ask:function(){return pk(QA3L,'save')}},{i:1,eng:function(){return QA3L},ask:function(){return pk(QA3L,'trend')}},{i:2,eng:function(){return QA3L},ask:function(){return pk(QA3L,'mavg')}},{i:3,eng:function(){return QA3L},ask:function(){return pk(QA3L,'owner','top')}},{i:4,eng:function(){return QA3L},ask:function(){return pk(QA3L,'month')}},{i:5,eng:function(){return QA3L},ask:function(){return pk(QA3L,'yoy','yearsum')}},{i:6,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cmp')}},{i:7,eng:function(){return QA3L},ask:function(){return pk(QA3L,'c1trend','top')}},{i:8,eng:function(){return QA3L},ask:function(){return pk(QA3L,'c1month','top')}},{i:9,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cnt')}}],{html:false});LedgerQA.watch(document.getElementById('cbBd'),'.m.b');}catch(e){}})();
+/*__faqinst*/(function(){try{function pk(e){var n=e.named?e.named():{},a=arguments;for(var i=1;i<a.length;i++){if(n[a[i]])return n[a[i]]}return null}LedgerQA.faqify(FAQ,[{i:0,eng:function(){return QA3L},ask:function(){return pk(QA3L,'month')}},{i:1,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cmp')}},{i:2,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cmpyy','cmp2')}},{i:3,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cmpc1')}},{i:4,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cmpyc1','cmpc2')}},{i:5,eng:function(){return QA3L},ask:function(){return pk(QA3L,'yoy','mavg')}},{i:6,eng:function(){return QA3L},ask:function(){return pk(QA3L,'trend')}},{i:7,eng:function(){return QA3L},ask:function(){return pk(QA3L,'top')}},{i:8,eng:function(){return QA3L},ask:function(){return pk(QA3L,'owner','c1month')}},{i:9,eng:function(){return QA3L},ask:function(){return pk(QA3L,'save')}}],{html:false});LedgerQA.watch(document.getElementById('cbBd'),'.m.b');}catch(e){}})();
 const cb=$('#cb'),bd=$('#cbBd');
 const add=(h,c)=>{const d=document.createElement('div');d.className='m '+c;if(typeof h==='string')d.textContent=h;else d.appendChild(h);bd.appendChild(d);bd.scrollTop=bd.scrollHeight;return d};
 const showFaq=()=>{const w=document.createElement('div');w.className='faq';const p=document.createElement('div');p.textContent='자주 하는 질문입니다. 눌러서 확인하세요.';p.style.marginBottom='6px';w.appendChild(p);FAQ.forEach((f,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML='<i>'+(i+1)+'.</i>';b.append(f.q);b.onclick=()=>ask(i);w.appendChild(b)});add(w,'b')};
