@@ -595,7 +595,25 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
   new MutationObserver(install).observe(document.body,{childList:true,subtree:true});
   setTimeout(install,0);
 })();
-</script><style id="mode-btn-css">button.chat{margin-bottom:8px!important}#modeBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:46px;margin:0 14px 16px;padding:0 11px;border:1.5px solid #833ab4;border-radius:16px;background:#fff;color:#833ab4;font:800 13px/1.2 Pretendard,"Malgun Gothic",sans-serif;cursor:pointer}#modeBtn small{font-size:10.5px;font-weight:700;color:#7a8399}#modeBtn:hover{background:#f6effb}</style><script>document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#modeBtn');if(b)location.href=b.dataset.target});</script></body>
+</script><style id="mode-btn-css">button.chat{margin-bottom:8px!important}#modeBtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:46px;margin:0 14px 16px;padding:0 11px;border:1.5px solid #833ab4;border-radius:16px;background:#fff;color:#833ab4;font:800 13px/1.2 Pretendard,"Malgun Gothic",sans-serif;cursor:pointer}#modeBtn small{font-size:10.5px;font-weight:700;color:#7a8399}#modeBtn:hover{background:#f6effb}</style><script>document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#modeBtn');if(b)location.href=b.dataset.target});</script><style id="cb-unify">
+#cb{border:3px solid #172033 !important;border-radius:16px !important;box-shadow:6px 6px 0 #172033 !important;background:#fff !important;font-family:Pretendard,'Noto Sans KR','Malgun Gothic',sans-serif !important;color:#172033 !important;overflow:hidden}
+#cb .hd{display:flex !important;align-items:center !important;gap:8px !important;padding:10px 12px !important;background:#405de6 !important;color:#fff !important;border:0 !important;border-bottom:0 !important;font-size:15px !important;font-weight:800 !important;line-height:1.3}
+#cb .hd small{font-size:11px !important;opacity:.85 !important;font-weight:400}
+#cb .hd button{border:2px solid #172033 !important;background:#ffe81a !important;color:#172033 !important;border-radius:8px !important;font-weight:800 !important;min-width:28px !important;height:28px !important;padding:0 8px !important;font-size:13px !important;line-height:1 !important;cursor:pointer !important;box-shadow:none !important;margin-left:0 !important;width:auto}
+#cb .bd{display:flex !important;flex-direction:column !important;gap:10px !important;padding:12px !important;background:#f5f7ff !important;overflow:auto !important;align-content:normal}
+#cb .m{max-width:92% !important;padding:9px 12px !important;border:2px solid #172033 !important;border-radius:14px !important;font-size:13px !important;line-height:1.55 !important;font-weight:400 !important;color:#172033 !important;box-shadow:none !important;word-break:keep-all !important;overflow-wrap:anywhere}
+#cb .m.b{align-self:flex-start !important;justify-self:start !important;background:#fff !important;border-bottom-left-radius:4px !important;border-top-left-radius:14px}
+#cb .m.u{align-self:flex-end !important;justify-self:end !important;background:#ffe81a !important;border-bottom-right-radius:4px !important;border-top-right-radius:14px !important;font-weight:700 !important;color:#172033}
+#cb .go{border:2px solid #172033 !important;background:#7ef0a5 !important;color:#172033 !important;border-radius:10px !important;padding:5px 10px !important;font-weight:800 !important;font-size:12px !important;cursor:pointer !important;box-shadow:2px 2px 0 #172033 !important;text-decoration:none !important;margin-top:8px}
+#cb .faq{display:flex !important;flex-direction:column !important;flex-wrap:nowrap !important;gap:6px !important;max-height:none !important;border:0 !important;padding:0 !important;background:transparent !important;overflow:visible !important;flex:none !important;align-self:stretch}
+#cb .faq button{text-align:left !important;border:2px solid #172033 !important;background:#fff !important;border-radius:10px !important;padding:7px 10px !important;font-size:12.5px !important;font-weight:700 !important;cursor:pointer !important;color:#172033 !important;line-height:1.35 !important;width:100% !important;box-shadow:none !important;font-family:inherit}
+#cb .faq button:hover{background:#bf8cff !important;color:#172033}
+#cb .ft{display:flex !important;gap:6px !important;padding:10px !important;border:0 !important;border-top:3px solid #172033 !important;background:#fff !important;flex:0 0 auto}
+#cb .ft input{flex:1 !important;min-width:0 !important;border:2px solid #172033 !important;border-radius:10px !important;padding:8px 10px !important;font-size:13px !important;font-family:inherit !important;background:#fff !important;color:#172033 !important;outline:none}
+#cb .ft button{border:2px solid #172033 !important;background:#405de6 !important;color:#fff !important;border-radius:10px !important;padding:0 14px !important;font-weight:800 !important;cursor:pointer !important;box-shadow:none}
+#cb .hd span{display:none !important}#cb .hd b{flex:1;font-size:15px;font-weight:800 !important;color:#fff}#cb .faq button i{color:#405de6 !important;font-weight:900;margin-right:4px}#cb .hd #cbList{font-size:12px !important}
+</style>
+</body>
 <script>
 (()=>{
   const style=document.createElement('style');
@@ -844,7 +862,7 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
 </style>
 <button id="cbFab" type="button" aria-label="챗봇 열기" title="챗봇">💬</button>
 <div id="cb" role="dialog" aria-label="가계부 챗봇">
-  <div class="hd" id="cbHd"><span>🤖</span><b>가계부 챗봇</b><button type="button" id="cbList" title="자주 하는 질문 보기">질문 목록</button><button type="button" id="cbX" aria-label="챗봇 닫기">✕</button></div>
+  <div class="hd" id="cbHd"><span>🤖</span><b>💬 엑셀 가계부 도우미 <small>(끌어서 이동)</small></b><button type="button" id="cbList" title="자주 하는 질문 보기">질문 목록</button><button type="button" id="cbX" aria-label="챗봇 닫기">✕</button></div>
   <div class="bd" id="cbBd"></div>
   <form class="ft" id="cbForm"><input id="cbIn" type="text" placeholder="궁금한 내용을 입력하세요" autocomplete="off"><button type="submit">보내기</button></form>
   <div class="rz" id="cbRz" title="크기 조절"></div>
