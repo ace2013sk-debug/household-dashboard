@@ -1021,6 +1021,48 @@ var STRONG = /얼마|몇\s*(건|번|회|원|개|위)|건수|합계|총액|평균
     return { labels: labels, keys: keys };
   }
 
+
+  /* ---- 자주 하는 질문: 실제 데이터 기반 질문·답변·차트로 치환 ---- */
+  var pendingChart = null;
+  function whereOf(oa) {
+    if (typeof oa !== 'string') return '';
+    var t = oa.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), m = /^(.{12,110}?[.!?])(\s|$)/.exec(t);
+    return m ? m[1] : t.slice(0, 100);
+  }
+  function faqify(arr, specs, o) {
+    o = o || {};
+    specs.forEach(function (sp) {
+      var it = arr[sp.i]; if (!it || it.__fq) return; it.__fq = 1;
+      var oq = it.q, oa = it.a;
+      var memo = null, memoT = 0;
+      function run() {
+        if (memo && Date.now() - memoT < 400) return memo.r;
+        var r = null;
+        try {
+          if (sp.custom) r = sp.custom();
+          else { var q = typeof sp.ask === 'function' ? sp.ask() : sp.ask, e = sp.eng(); if (q) { var t = e.answer(q); if (t && !/찾지 못|이해하지 못/.test(t.split('\n')[0]) && !/해당 데이터가 없습니다\.?\s*$/.test(t.split('\n')[0])) { var dq = null; try { dq = sp.disp && sp.disp(); } catch (e2) { dq = null; } r = { q: dq || q, t: t, c: e.lastChart }; } } }
+        } catch (err) { r = null; }
+        memo = { r: r }; memoT = Date.now(); return r;
+      }
+      function html(x) { return String(x).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }).replace(/\n/g, '<br>'); }
+      Object.defineProperty(it, 'q', { configurable: true, get: function () { var r = run(); return r ? r.q : oq; } });
+      Object.defineProperty(it, 'a', { configurable: true, get: function () {
+        var r = run(); if (!r) return oa; pendingChart = r.c || null;
+        var tail = sp.noTail ? '' : whereOf(oa), txt = r.t + (tail ? '\n\n▶ 화면 안내: ' + tail : '');
+        return o.html ? html(txt) : txt;
+      } });
+    });
+  }
+  function watch(el, sel) {
+    if (!el || el.__qaw || typeof MutationObserver === 'undefined') return; el.__qaw = 1;
+    new MutationObserver(function (ms) {
+      if (!pendingChart) return;
+      var last = null;
+      ms.forEach(function (m) { for (var i = 0; i < m.addedNodes.length; i++) { var n = m.addedNodes[i]; if (n.nodeType === 1 && !n.classList.contains('qa-chart') && (!sel || (n.matches && n.matches(sel)))) last = n; } });
+      if (last) { var c = pendingChart; pendingChart = null; attach(last, c); if (el.scrollTop != null) el.scrollTop = el.scrollHeight; }
+    }).observe(el, { childList: true });
+  }
+
   var GENERIC = { '매수': 1, '매도': 1, '매매': 1, '미분류': 1, '기타': 1, '미기재': 1, '미지정': 1, '체크': 1, '카드': 1, '전체': 1, '이체': 1, '수입': 1, '지출': 1, '저축': 1, '잔액': 1, '합계': 1 };
 
   /* ---- 공통 파서 ---- */
@@ -1376,29 +1418,35 @@ var STRONG = /얼마|몇\s*(건|번|회|원|개|위)|건수|합계|총액|평균
       return lines.join('\n') + ftr;
     }
 
+    var namedMap = {};
     function autoExamples() {
       var R = getRows(); if (!R.length) return null;
-      var ix = buildIndex(R), Y = ix.maxY, M = ix.maxM, pm = prevMonth(Y, M), K = defKind, kname = kn[K] || '지출', out = [];
+      var ix = buildIndex(R), Y = ix.maxY, M = ix.maxM, pm = prevMonth(Y, M), K = defKind, kname = kn[K] || '지출', out = [], nm = {};
+      function P(k, q) { out.push(q); nm[k] = q; }
       function tops(dim) {
         var s = {}; R.forEach(function (r) { if (r.kind !== K || r.y !== Y) return; var v = r[dim]; if (!v) return; s[v] = (s[v] || 0) + Math.abs(r.amt); });
         return Object.keys(s).filter(function (v) { var c = core(v); return c.length >= 2 && !GENERIC[c] && !/^\d+$/.test(c); }).sort(function (a, b) { return s[b] - s[a]; });
       }
       var c1 = tops('c1'), pt = tops('party'), pay = tops('pay'), ow = tops('owner');
       var ymA = pm[0] !== Y ? pm[0] + '년 ' + pm[1] + '월' : Y + '년 ' + pm[1] + '월';
-      out.push(Y + '년 ' + M + '월 ' + kname + '은 얼마인가요?');
-      out.push(ymA + ' 대비 ' + M + '월 ' + kname + ' 증감은?');
-      out.push(Y + '년 월별 ' + kname + ' 추이');
-      out.push(Y + '년 ' + kname + ' 많은 ' + dn.c1 + ' TOP 5');
-      if (c1[0]) out.push(Y + '년 ' + M + '월 ' + strip(c1[0]) + ' ' + kname + '은?');
-      if (c1[1]) out.push(strip(c1[1]) + ' ' + Y + '년 월별 추이');
-      if (pt[0]) out.push(strip(pt[0]) + ' ' + Y + '년 ' + kname + ' 내역 보여줘');
-      if (pay[0]) out.push(Y + '년 ' + (/카드/.test(dn.pay) ? '카드' : (/결제수단/.test(dn.pay) ? '결제수단' : (/증권사/.test(dn.pay) ? '증권사' : dn.pay))) + '별 ' + kname + ' 비중');
-      if (ow.length > 1) out.push(Y + '년 ' + strip(ow[0]) + ' ' + kname + ' 합계는?');
-      out.push(Y + '년 ' + M + '월 가장 큰 거래는?');
-      out.push(Y + '년 ' + M + '월 일평균 ' + kname + '은?');
-      if (cfg.hasIncome !== false) out.push(Y + '년 ' + M + '월 저축은 얼마인가요?');
-      if (ix.years.indexOf(Y - 1) > -1) out.push((Y - 1) + '년과 ' + Y + '년 ' + kname + ' 비교');
-      out.push(Y + '년 요일별 ' + kname);
+      P('month', Y + '년 ' + M + '월 ' + kname + '은 얼마인가요?');
+      P('cmp', ymA + ' 대비 ' + M + '월 ' + kname + ' 증감은?');
+      P('trend', Y + '년 월별 ' + kname + ' 추이');
+      P('top', Y + '년 ' + kname + ' 많은 ' + dn.c1 + ' TOP 5');
+      if (c1[0]) P('c1month', Y + '년 ' + M + '월 ' + strip(c1[0]) + ' ' + kname + '은?');
+      if (c1[1]) P('c1trend', strip(c1[1]) + ' ' + Y + '년 월별 추이');
+      if (pt[0]) P('party', strip(pt[0]) + ' ' + Y + '년 ' + kname + ' 내역 보여줘');
+      if (pay[0]) P('pay', Y + '년 ' + (/카드/.test(dn.pay) ? '카드' : (/결제수단/.test(dn.pay) ? '결제수단' : (/증권사/.test(dn.pay) ? '증권사' : dn.pay))) + '별 ' + kname + ' 비중');
+      if (ow.length > 1) P('owner', Y + '년 ' + strip(ow[0]) + ' ' + kname + ' 합계는?');
+      P('big', Y + '년 ' + M + '월 가장 큰 거래는?');
+      P('avg', Y + '년 ' + M + '월 일평균 ' + kname + '은?');
+      if (cfg.hasIncome !== false) P('save', Y + '년 ' + M + '월 저축은 얼마인가요?');
+      if (ix.years.indexOf(Y - 1) > -1) P('yoy', (Y - 1) + '년과 ' + Y + '년 ' + kname + ' 비교');
+      P('dow', Y + '년 요일별 ' + kname);
+      P('cnt', Y + '년 ' + M + '월 ' + kname + ' 건수는?');
+      P('yearsum', Y + '년 ' + kname + ' 합계는?');
+      P('mavg', Y + '년 월평균 ' + kname + '은?');
+      namedMap = nm;
       return out;
     }
     function helpText() {
@@ -1424,7 +1472,7 @@ var STRONG = /얼마|몇\s*(건|번|회|원|개|위)|건수|합계|총액|평균
       if (t) { try { self.lastChart = buildChart(t, getRows()); } catch (e) { self.lastChart = null; } }
       return t;
     }
-    var self = { answer: answer, helpText: helpText, examples: function () { return autoExamples() || cfg.examples || []; }, lastChart: null };
+    var self = { answer: answer, helpText: helpText, named: function () { autoExamples(); return namedMap; }, examples: function () { return autoExamples() || cfg.examples || []; }, lastChart: null };
     return self;
   }
 
@@ -1586,7 +1634,7 @@ var STRONG = /얼마|몇\s*(건|번|회|원|개|위)|건수|합계|총액|평균
     };
     return rself;
   }
-  return { create: create, createReview: createReview, won: won, chartFromText: chartFromText, chartSVG: chartSVG, attach: attach, short: short, util: { jo: jo, parse: parse, periodsOf: periodsOf, prevMonth: prevMonth, tokensOf: tokensOf, core: core, strip: strip, HOWTO: HOWTO, STRONG: STRONG } };
+  return { create: create, createReview: createReview, won: won, chartFromText: chartFromText, chartSVG: chartSVG, attach: attach, faqify: faqify, watch: watch, setPending: function (c) { pendingChart = c || null; }, short: short, util: { jo: jo, parse: parse, periodsOf: periodsOf, prevMonth: prevMonth, tokensOf: tokensOf, core: core, strip: strip, HOWTO: HOWTO, STRONG: STRONG } };
 })();
 
 </script>
@@ -1653,6 +1701,7 @@ function __q3Answer(v){
  return null;
 }
 function __ph(){try{var i=document.getElementById('cbIn');if(i)i.placeholder='예: '+QA3L.examples()[0]}catch(_){}}__ph();try{document.getElementById('cbIn').addEventListener('focus',__ph)}catch(_){}
+/*__faqinst*/(function(){try{function pk(e){var n=e.named?e.named():{},a=arguments;for(var i=1;i<a.length;i++){if(n[a[i]])return n[a[i]]}return null}LedgerQA.faqify(FAQ,[{i:0,eng:function(){return QA3L},ask:function(){return pk(QA3L,'save')}},{i:1,eng:function(){return QA3L},ask:function(){return pk(QA3L,'trend')}},{i:2,eng:function(){return QA3L},ask:function(){return pk(QA3L,'mavg')}},{i:3,eng:function(){return QA3L},ask:function(){return pk(QA3L,'owner','top')}},{i:4,eng:function(){return QA3L},ask:function(){return pk(QA3L,'month')}},{i:5,eng:function(){return QA3L},ask:function(){return pk(QA3L,'yoy','yearsum')}},{i:6,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cmp')}},{i:7,eng:function(){return QA3L},ask:function(){return pk(QA3L,'c1trend','top')}},{i:8,eng:function(){return QA3L},ask:function(){return pk(QA3L,'c1month','top')}},{i:9,eng:function(){return QA3L},ask:function(){return pk(QA3L,'cnt')}}],{html:false});LedgerQA.watch(document.getElementById('cbBd'),'.m.b');}catch(e){}})();
 const cb=$('#cb'),bd=$('#cbBd');
 const add=(h,c)=>{const d=document.createElement('div');d.className='m '+c;if(typeof h==='string')d.textContent=h;else d.appendChild(h);bd.appendChild(d);bd.scrollTop=bd.scrollHeight;return d};
 const showFaq=()=>{const w=document.createElement('div');w.className='faq';const p=document.createElement('div');p.textContent='자주 하는 질문입니다. 눌러서 확인하세요.';p.style.marginBottom='6px';w.appendChild(p);FAQ.forEach((f,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML='<i>'+(i+1)+'.</i>';b.append(f.q);b.onclick=()=>ask(i);w.appendChild(b)});add(w,'b')};
