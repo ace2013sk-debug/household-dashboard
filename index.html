@@ -667,6 +667,7 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
   /* ===== 차트 4개 가독성 개선판(추세_8개년·13개월) — 기존판 전환 버튼 포함. 숫자·합계·RAW 계산은 변경하지 않고 표시 방식만 바꿈 ===== */
   const TV_IDS=new Set(['itemAnnualTrend','itemCumulativeTrend','itemAnnualTrend13','itemCumulativeTrend13']);
   const tvS={view:'improved',label:{},clip:{}};
+  const tvEligible=(c,id)=>{if(!c||!c.canvas||!c.canvas.isConnected)return false;if(TV_IDS.has(id))return true;if(c.options?.indexAxis==='y')return false;if(!c.options?.scales?.x||!c.options?.scales?.y)return false;return (c.config.type==='line'||c.config.type==='bar')&&!!c.canvas.closest('.panel')};
   try{const v=localStorage.getItem('tvChartView');if(v==='original'||v==='improved')tvS.view=v}catch(e){}
   const tvWon=()=>window.__chartDisplayUnit==='won';
   const tvFmt=v=>{const n=Number(v)||0,a=Math.abs(n);if(tvWon())return linePointValueText(n);return a>=1e7?(n/1e8).toFixed(1)+'억':Math.round(n/1e4).toLocaleString('ko-KR')+'만'};
@@ -675,7 +676,7 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
   const tvPlugin={id:'tvPlugin',
     beforeDatasetDraw(c,a){if(!c.$tv)return;const d=c.data.datasets[a.index],f=c.$focus;c.ctx.save();if(f!=null&&f!==a.index&&d.label!=='총 소득')c.ctx.globalAlpha=.16},
     afterDatasetDraw(c){if(!c.$tv)return;c.ctx.restore()},
-    afterDatasetsDraw(c){if(!c.$tv)return;const ctx=c.ctx,area=c.chartArea,mode=tvS.label[c.canvas.id]||'core',W=c.width,f=c.$focus,placed=[],cands=[],ends=[];
+    afterDatasetsDraw(c){if(!c.$tv||c.$tvLite)return;const ctx=c.ctx,area=c.chartArea,mode=tvS.label[c.canvas.id]||'core',W=c.width,f=c.$focus,placed=[],cands=[],ends=[];
       const ys=c.scales.y,clip=c.$clip&&ys?{min:ys.min,max:ys.max}:null,fam='"Pretendard", sans-serif';
       c.data.datasets.forEach((d,di)=>{if(!c.isDatasetVisible(di))return;if((d.type||c.config.type)!=='line')return;const meta=c.getDatasetMeta(di),isT=d.label==='총 소득',col=isT?'#0A7142':(d.borderColor||'#334155'),nums=(d.data||[]).map(Number);let imax=-1,imin=-1;nums.forEach((v,i)=>{if(!Number.isFinite(v))return;if(imax<0||v>nums[imax])imax=i;if(imin<0||v<nums[imin])imin=i});const last=nums.length-1;
         if(!(f!=null&&f!==di&&!isT)){nums.forEach((v,i)=>{if(!Number.isFinite(v)||!v||!meta.data[i])return;let pri;if(i===last)return;if(isT)pri=1;else if(i===imax||i===imin)pri=3;else pri=mode==='all'?5:99;if(mode==='off'||(mode==='core'&&pri===99))return;cands.push({di,i,v,pri,col,isT,x:meta.data[i].x,y:meta.data[i].y})})}
@@ -690,27 +691,30 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
       if(clip){ctx.textAlign='center';c.data.datasets.forEach((d,di)=>{if(!c.isDatasetVisible(di)||(d.type||c.config.type)!=='line')return;const meta=c.getDatasetMeta(di);(d.data||[]).forEach((raw,i)=>{const v=Number(raw);if(!Number.isFinite(v)||!meta.data[i])return;const below=v<clip.min,above=v>clip.max;if(!below&&!above)return;const x=meta.data[i].x,y=below?area.bottom-9:area.top+9,t=(below?'▼ ':'▲ ')+tvFmt(v);ctx.font=`800 12px ${fam}`;ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.96)';ctx.strokeText(t,x,y);ctx.fillStyle='#dc2626';ctx.fillText(t,x,y)})})}
       ctx.restore()}};
   try{Chart.register(tvPlugin)}catch(e){console.error(e)}
-  function tvApply(c,id){const isLine=c.config.type==='line';c.$tv=true;c.data.datasets.forEach(d=>{d.skipValueLabels=true;if(isLine){d.cubicInterpolationMode='monotone';d.tension=0}if(d.label==='총 소득'){d.borderDash=[];d.borderWidth=4;d.pointRadius=5;d.order=0}else{d.borderWidth=2.2;d.pointRadius=3;d.order=1}});
-    const o=c.options,right=/Cumulative/.test(id),sx=o.scales.x,sy=o.scales.y;o.layout.padding={top:30,right:right?128:96,bottom:20,left:6};
+  function tvApply(c,id){const isLine=c.config.type==='line';c.$tv=true;c.$tvLite=(id==='netWorthCumulative');if(c.$tvLite){tvApplyLite(c,id);return}c.data.datasets.forEach(d=>{if(isLine)d.skipValueLabels=true;if(isLine){d.cubicInterpolationMode='monotone';d.tension=0}if(d.label==='총 소득'){d.borderDash=[];d.borderWidth=4;d.pointRadius=5;d.order=0}else{d.borderWidth=2.2;d.pointRadius=3;d.order=1}});
+    const o=c.options,right=/Cumulative/.test(id),sx=o.scales.x,sy=o.scales.y;o.layout.padding={top:30,right:right?128:(TV_IDS.has(id)?96:112),bottom:20,left:6};
     sx.ticks.color='#334155';sx.ticks.font={family:'Pretendard',size:12,weight:'600'};
     sy.grid.display=true;sy.grid.color='rgba(71,85,105,.13)';
     sy.ticks.display=true;sy.ticks.color='#475569';sy.ticks.font={family:'Pretendard',size:12,weight:'600'};sy.ticks.callback=tvTick;
     const lg=o.plugins.legend;lg.labels.font={family:'Pretendard',size:13,weight:'600'};lg.onHover=(e,item)=>{c.$focus=item.datasetIndex;if(e.native?.target)e.native.target.style.cursor='pointer';c.draw()};lg.onLeave=(e)=>{c.$focus=null;if(e.native?.target)e.native.target.style.cursor='default';c.draw()};
     c.$outlier=tvOutlier(c);c.$clip=!!(tvS.clip[id]&&c.$outlier);if(c.$clip){sy.min=c.$outlier.min;sy.max=c.$outlier.max}else{sy.min=undefined;sy.max=undefined}
     c.update('none')}
+  function tvIsCum(ch,cid){try{const sp=state.chartSpecs.get(cid);if(!sp||!sp.data||!Array.isArray(sp.data.datasets))return false;let diff=false;for(let k=0;k<ch.data.datasets.length;k++){const cur=ch.data.datasets[k].data||[],src=(sp.data.datasets[k]&&sp.data.datasets[k].data)||[];let run=0;for(let i=0;i<cur.length;i++){run+=Number(src[i])||0;if(Math.abs((Number(cur[i])||0)-run)>1e-6)return false;if(Number(cur[i])!==Number(src[i]))diff=true}}return diff}catch(e){return false}}
+  function tvApplyLite(c,id){c.data.datasets.forEach(d=>{if(d.label==='총 소득'){d.borderDash=[];d.borderWidth=4}});const o=c.options,sy=o.scales.y;if(sy&&sy.grid){sy.grid.display=true;sy.grid.color='rgba(71,85,105,.13)'}const lg=o.plugins.legend;lg.onHover=(e,item)=>{c.$focus=item.datasetIndex;if(e.native?.target)e.native.target.style.cursor='pointer';c.draw()};lg.onLeave=(e)=>{c.$focus=null;if(e.native?.target)e.native.target.style.cursor='default';c.draw()};c.update('none')}
   function tvBar(c,id){const panel=c.canvas.closest('.panel');if(!panel)return;panel.classList.add('tv-flex');let bar=panel.querySelector(':scope > .tv-bar');if(!bar){bar=document.createElement('div');bar.className='tv-bar';const row=panel.querySelector(':scope > .panel-title-row');row?row.after(bar):panel.prepend(bar)}
     const imp=tvS.view==='improved',lab=tvS.label[id]||'core',pr=(a,b)=>String(a===b),B=(attr,val,txt,pressed)=>`<button class="chart-mode-button" type="button" ${attr}="${val}" data-tv-id="${id}" aria-pressed="${pressed}">${txt}</button>`;
-    bar.innerHTML=`<span class="tv-lab">차트 보기</span>${B('data-tv-view','improved','개선판',pr(tvS.view,'improved'))}${B('data-tv-view','original','기존판',pr(tvS.view,'original'))}`+(imp?`<span class="tv-sep"></span><span class="tv-lab">값 표시</span>${B('data-tv-label','core','핵심만',pr(lab,'core'))}${B('data-tv-label','all','전체',pr(lab,'all'))}${B('data-tv-label','off','끄기',pr(lab,'off'))}`+(c.$outlier?`<span class="tv-sep"></span>${B('data-tv-clip','1','이상값 압축',String(!!c.$clip))}`:'')+`<span class="tv-sep"></span>${B('data-tv-expand','1',panel.classList.contains('tv-expanded')?'⤡ 축소':'⤢ 확대','false')}`:'');
+    bar.innerHTML=`<span class="tv-lab">차트 보기</span>${B('data-tv-view','improved','개선판',pr(tvS.view,'improved'))}${B('data-tv-view','original','기존판',pr(tvS.view,'original'))}`+(imp&&!c.$tvLite?`<span class="tv-sep"></span><span class="tv-lab">값 표시</span>${B('data-tv-label','core','핵심만',pr(lab,'core'))}${B('data-tv-label','all','전체',pr(lab,'all'))}${B('data-tv-label','off','끄기',pr(lab,'off'))}`+(c.$outlier?`<span class="tv-sep"></span>${B('data-tv-clip','1','이상값 압축',String(!!c.$clip))}`:'')+(TV_IDS.has(id)&&panel.parentElement?.classList.contains('grid')?`<span class="tv-sep"></span>${B('data-tv-expand','1',panel.classList.contains('tv-expanded')?'⤡ 축소':'⤢ 확대','false')}`:''):'');
     if(imp)panel.closest('.page')?.querySelectorAll('*').forEach(n=>{if(!n.children.length&&n.textContent.includes('점선으로 표시'))n.textContent=n.textContent.replace('점선으로 표시','굵은 실선으로 표시')})}
   const tvPrev=chart;
-  chart=function(id){const c=tvPrev.apply(this,arguments);try{if(c&&TV_IDS.has(id)){if(tvS.view==='improved')tvApply(c,id);tvBar(c,id)}}catch(e){console.error('tv',e)}return c};
+  chart=function(id){const c=tvPrev.apply(this,arguments);try{if(c&&tvEligible(c,id)){if(tvS.view==='improved')tvApply(c,id);tvBar(c,id)}}catch(e){console.error('tv',e)}return c};
   document.addEventListener('click',ev=>{const t=ev.target.closest('[data-tv-id]');if(!t)return;const id=t.dataset.tvId,c=state.charts.get(id);
-    if(t.dataset.tvView){if(tvS.view===t.dataset.tvView)return;tvS.view=t.dataset.tvView;try{localStorage.setItem('tvChartView',tvS.view)}catch(e){}const f=renderers[state.page];if(f)f();return}
+    if(t.dataset.tvView){if(tvS.view===t.dataset.tvView)return;tvS.view=t.dataset.tvView;try{localStorage.setItem('tvChartView',tvS.view)}catch(e){}const keep=[];state.charts.forEach((ch,cid)=>{if(ch.canvas?.isConnected)keep.push([cid,tvIsCum(ch,cid),ch.config.type])});const f=renderers[state.page];if(f)f();try{keep.forEach(([cid,cum,ty])=>{const nc=state.charts.get(cid);if(!nc)return;if(cum)window.rawFinanceApp.setChartDisplayType(cid,'cumulative');else if(!cum&&ty!==nc.config.type&&(ty==='bar'||ty==='line'))window.rawFinanceApp.setChartDisplayType(cid,ty)})}catch(e){console.error('tv4',e)}return}
     if(!c)return;
     if(t.dataset.tvLabel){tvS.label[id]=t.dataset.tvLabel;tvBar(c,id);c.draw();return}
     if(t.dataset.tvClip){tvS.clip[id]=!tvS.clip[id];tvApply(c,id);tvBar(c,id);return}
-    if(t.dataset.tvExpand){const panel=c.canvas.closest('.panel'),grid=panel.parentElement,on=!panel.classList.contains('tv-expanded');panel.classList.toggle('tv-expanded',on);[...grid.children].forEach(p=>{if(p!==panel)p.classList.toggle('tv-hidden',on)});tvBar(c,id);setTimeout(()=>c.resize(),30)}});
+    if(t.dataset.tvExpand){const panel=c.canvas.closest('.panel'),grid=panel.parentElement,on=!panel.classList.contains('tv-expanded');panel.classList.toggle('tv-expanded',on);[...grid.children].forEach(p=>{if(p!==panel)p.classList.toggle('tv-hidden',on)});tvBar(c,id);[30,200,600].forEach(t=>setTimeout(()=>{try{c.resize()}catch(e){}},t))}});
 
+  Object.keys(renderers).forEach(k=>{if(k==='trend')return;const f=renderers[k];renderers[k]=function(){const r=f.apply(this,arguments);try{state.charts.forEach((c,id)=>{if(tvEligible(c,id)){if(tvS.view==='improved')tvApply(c,id);tvBar(c,id)}})}catch(e){console.error('tv3',e)}return r}});
   const tvRT=renderers.trend;renderers.trend=function(){tvRT.apply(this,arguments);try{const c=state.charts.get('itemCumulativeTrend');if(c&&tvS.view==='improved'){tvApply(c,'itemCumulativeTrend');tvBar(c,'itemCumulativeTrend')}}catch(e){console.error('tv2',e)}};
 
 })();
@@ -722,7 +726,7 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
 .grid>.panel.tv-expanded{grid-column:1/-1!important}
 .grid>.panel.tv-hidden{display:none!important}
 .panel.tv-flex{display:flex;flex-direction:column}
-.panel.tv-flex>.chart{flex:1 1 0;height:auto!important;min-height:0!important}
+.panel.tv-flex>.chart,.panel.tv-flex>.net-worth-chart-wrap{flex:1 1 0;height:auto!important;min-height:0!important}
 </style>
 <style id="raw-upload-controls-style">
 .dashboard-viewport>.app [data-page="review13"] .review-table tbody .review-major{text-align:left}
