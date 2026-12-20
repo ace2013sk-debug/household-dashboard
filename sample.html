@@ -664,8 +664,64 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
   };
   install(); let installFrame=0;const scheduleInstall=()=>{if(installFrame)return;installFrame=requestAnimationFrame(()=>{installFrame=0;install()})};new MutationObserver(scheduleInstall).observe(document.body,{childList:true,subtree:true});
   const syncSummarySeriesCount=()=>{if(state.page!=='summary')return;const chip=document.querySelector('[data-page="summary"] .summary-monthly-panel .panel-title-row .chip');const next=`${summaryIncomeDefinitions().length}개 소득 계열`;if(chip&&chip.textContent!==next)chip.textContent=next};new MutationObserver(syncSummarySeriesCount).observe(document.body,{childList:true,subtree:true});syncSummarySeriesCount();
+  /* ===== 차트 4개 가독성 개선판(항목별 추세_8개년·13개월) — 기존판 전환 버튼 포함. 숫자·합계·RAW 계산은 변경하지 않고 표시 방식만 바꿈 ===== */
+  const TV_IDS=new Set(['itemAnnualTrend','itemCumulativeTrend','itemAnnualTrend13','itemCumulativeTrend13']);
+  const tvS={view:'improved',label:{},clip:{}};
+  try{const v=localStorage.getItem('tvChartView');if(v==='original'||v==='improved')tvS.view=v}catch(e){}
+  const tvWon=()=>window.__chartDisplayUnit==='won';
+  const tvFmt=v=>{const n=Number(v)||0,a=Math.abs(n);if(tvWon())return linePointValueText(n);return a>=1e7?(n/1e8).toFixed(1)+'억':Math.round(n/1e4).toLocaleString('ko-KR')+'만'};
+  function tvTick(value){const s=this,span=Math.max(Math.abs(s.max),Math.abs(s.min));if(tvWon())return Number(value).toLocaleString('ko-KR');return span<1e8?Math.round(value/1e4).toLocaleString('ko-KR')+'만':(value/1e8).toFixed(1)+'억'}
+  function tvOutlier(c){const vals=[];c.data.datasets.forEach(d=>(d.data||[]).forEach(v=>{v=Number(v);if(Number.isFinite(v))vals.push(v)}));if(vals.length<8)return null;vals.sort((x,y)=>x-y);const q=p=>vals[Math.floor((vals.length-1)*p)],lo=q(.05),hi=q(.95),span=hi-lo,mn=vals[0],mx=vals[vals.length-1];if(span<=0)return null;const lowOut=mn<lo-1.5*span,highOut=mx>hi+1.5*span;if(!lowOut&&!highOut)return null;const step=Math.max(1e7,Math.round(span/4/1e7)*1e7);return{min:lowOut?Math.floor((lo-.35*span)/step)*step:mn,max:highOut?Math.ceil((hi+.35*span)/step)*step:mx}}
+  const tvPlugin={id:'tvPlugin',
+    beforeDatasetDraw(c,a){if(!c.$tv)return;const d=c.data.datasets[a.index],f=c.$focus;c.ctx.save();if(f!=null&&f!==a.index&&d.label!=='총 소득')c.ctx.globalAlpha=.16},
+    afterDatasetDraw(c){if(!c.$tv)return;c.ctx.restore()},
+    afterDatasetsDraw(c){if(!c.$tv)return;const ctx=c.ctx,area=c.chartArea,mode=tvS.label[c.canvas.id]||'core',W=c.width,f=c.$focus,placed=[],cands=[],ends=[];
+      const ys=c.scales.y,clip=c.$clip&&ys?{min:ys.min,max:ys.max}:null,fam='"Pretendard", sans-serif';
+      c.data.datasets.forEach((d,di)=>{if(!c.isDatasetVisible(di))return;if((d.type||c.config.type)!=='line')return;const meta=c.getDatasetMeta(di),isT=d.label==='총 소득',col=isT?'#0A7142':(d.borderColor||'#334155'),nums=(d.data||[]).map(Number);let imax=-1,imin=-1;nums.forEach((v,i)=>{if(!Number.isFinite(v))return;if(imax<0||v>nums[imax])imax=i;if(imin<0||v<nums[imin])imin=i});const last=nums.length-1;
+        if(!(f!=null&&f!==di&&!isT)){nums.forEach((v,i)=>{if(!Number.isFinite(v)||!v||!meta.data[i])return;let pri;if(i===last)return;if(isT)pri=1;else if(i===imax||i===imin)pri=3;else pri=mode==='all'?5:99;if(mode==='off'||(mode==='core'&&pri===99))return;cands.push({di,i,v,pri,col,isT,x:meta.data[i].x,y:meta.data[i].y})})}
+        const lp=meta.data[last];if(lp&&Number.isFinite(nums[last])&&!(f!=null&&f!==di&&!isT))ends.push({name:nums[last]?d.label+' '+tvFmt(nums[last]):d.label,col,x:lp.x,y:Math.max(area.top+4,Math.min(area.bottom-4,lp.y)),isT})});
+      cands.sort((a,b)=>a.pri-b.pri||Math.abs(b.v)-Math.abs(a.v));ctx.save();ctx.textBaseline='middle';ctx.textAlign='center';ctx.lineJoin='round';
+      const hit=(b)=>placed.some(p=>b.x<p.x+p.w&&b.x+b.w>p.x&&b.y<p.y+p.h&&b.y+b.h>p.y);
+      cands.forEach(k=>{if(clip&&(k.v<clip.min||k.v>clip.max))return;const text=tvFmt(k.v);ctx.font=`${k.isT?800:700} ${k.isT?14:12}px ${fam}`;const w=ctx.measureText(text).width+6,h=k.isT?18:16;
+        const offs=k.isT?[[0,-18],[0,18],[0,-38],[0,38],[30,-14],[-30,-14],[30,14],[-30,14]]:[[0,-15],[0,15],[0,-33],[0,33],[28,-10],[-28,-10],[28,10],[-28,10],[0,-52],[0,52]];
+        for(const [dx,dy] of offs){const cx=k.x+dx,cy=k.y+dy,b={x:cx-w/2,y:cy-h/2,w,h};if(b.x<area.left-24||b.x+b.w>W-2||cy<area.top-14||cy>area.bottom+4)continue;if(hit(b))continue;placed.push(b);if(Math.abs(dy)>22||Math.abs(dx)>0){ctx.strokeStyle=k.col;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(k.x,k.y);ctx.lineTo(cx,cy+(dy<0?h/2:-h/2));ctx.stroke();ctx.globalAlpha=1}
+          ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.96)';ctx.strokeText(text,cx,cy);ctx.fillStyle=k.col;ctx.fillText(text,cx,cy);break}});
+      ends.sort((a,b)=>a.y-b.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<15)ends[i].y=ends[i-1].y+15;ctx.textAlign='left';ends.forEach(e=>{ctx.font=`800 ${e.isT?13:12}px ${fam}`;const x=e.x+11;if(x+ctx.measureText(e.name).width>W-1)return;ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.96)';ctx.strokeText(e.name,x,e.y);ctx.fillStyle=e.col;ctx.fillText(e.name,x,e.y)});
+      if(clip){ctx.textAlign='center';c.data.datasets.forEach((d,di)=>{if(!c.isDatasetVisible(di)||(d.type||c.config.type)!=='line')return;const meta=c.getDatasetMeta(di);(d.data||[]).forEach((raw,i)=>{const v=Number(raw);if(!Number.isFinite(v)||!meta.data[i])return;const below=v<clip.min,above=v>clip.max;if(!below&&!above)return;const x=meta.data[i].x,y=below?area.bottom-9:area.top+9,t=(below?'▼ ':'▲ ')+tvFmt(v);ctx.font=`800 12px ${fam}`;ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.96)';ctx.strokeText(t,x,y);ctx.fillStyle='#dc2626';ctx.fillText(t,x,y)})})}
+      ctx.restore()}};
+  try{Chart.register(tvPlugin)}catch(e){console.error(e)}
+  function tvApply(c,id){const isLine=c.config.type==='line';c.$tv=true;c.data.datasets.forEach(d=>{d.skipValueLabels=true;if(isLine){d.cubicInterpolationMode='monotone';d.tension=0}if(d.label==='총 소득'){d.borderDash=[];d.borderWidth=4;d.pointRadius=5;d.order=0}else{d.borderWidth=2.2;d.pointRadius=3;d.order=1}});
+    const o=c.options,right=/Cumulative/.test(id),sx=o.scales.x,sy=o.scales.y;o.layout.padding={top:30,right:right?128:96,bottom:8,left:6};
+    sx.ticks.color='#334155';sx.ticks.font={family:'Pretendard',size:12,weight:'600'};
+    sy.grid.display=true;sy.grid.color='rgba(71,85,105,.13)';
+    sy.ticks.display=true;sy.ticks.color='#475569';sy.ticks.font={family:'Pretendard',size:12,weight:'600'};sy.ticks.callback=tvTick;
+    const lg=o.plugins.legend;lg.labels.font={family:'Pretendard',size:13,weight:'600'};lg.onHover=(e,item)=>{c.$focus=item.datasetIndex;if(e.native?.target)e.native.target.style.cursor='pointer';c.draw()};lg.onLeave=(e)=>{c.$focus=null;if(e.native?.target)e.native.target.style.cursor='default';c.draw()};
+    c.$outlier=tvOutlier(c);c.$clip=!!(tvS.clip[id]&&c.$outlier);if(c.$clip){sy.min=c.$outlier.min;sy.max=c.$outlier.max}else{sy.min=undefined;sy.max=undefined}
+    c.update('none')}
+  function tvBar(c,id){const panel=c.canvas.closest('.panel');if(!panel)return;let bar=panel.querySelector(':scope > .tv-bar');if(!bar){bar=document.createElement('div');bar.className='tv-bar';const row=panel.querySelector(':scope > .panel-title-row');row?row.after(bar):panel.prepend(bar)}
+    const imp=tvS.view==='improved',lab=tvS.label[id]||'core',pr=(a,b)=>String(a===b),B=(attr,val,txt,pressed)=>`<button class="chart-mode-button" type="button" ${attr}="${val}" data-tv-id="${id}" aria-pressed="${pressed}">${txt}</button>`;
+    bar.innerHTML=`<span class="tv-lab">차트 보기</span>${B('data-tv-view','improved','개선판',pr(tvS.view,'improved'))}${B('data-tv-view','original','기존판',pr(tvS.view,'original'))}`+(imp?`<span class="tv-sep"></span><span class="tv-lab">값 표시</span>${B('data-tv-label','core','핵심만',pr(lab,'core'))}${B('data-tv-label','all','전체',pr(lab,'all'))}${B('data-tv-label','off','끄기',pr(lab,'off'))}`+(c.$outlier?`<span class="tv-sep"></span>${B('data-tv-clip','1','이상값 압축',String(!!c.$clip))}`:'')+`<span class="tv-sep"></span>${B('data-tv-expand','1',panel.classList.contains('tv-expanded')?'⤡ 축소':'⤢ 확대','false')}`:'');
+    if(imp)panel.closest('.page')?.querySelectorAll('*').forEach(n=>{if(!n.children.length&&n.textContent.includes('점선으로 표시'))n.textContent=n.textContent.replace('점선으로 표시','굵은 실선으로 표시')})}
+  const tvPrev=chart;
+  chart=function(id){const c=tvPrev.apply(this,arguments);try{if(c&&TV_IDS.has(id)){if(tvS.view==='improved')tvApply(c,id);tvBar(c,id)}}catch(e){console.error('tv',e)}return c};
+  document.addEventListener('click',ev=>{const t=ev.target.closest('[data-tv-id]');if(!t)return;const id=t.dataset.tvId,c=state.charts.get(id);
+    if(t.dataset.tvView){if(tvS.view===t.dataset.tvView)return;tvS.view=t.dataset.tvView;try{localStorage.setItem('tvChartView',tvS.view)}catch(e){}const f=renderers[state.page];if(f)f();return}
+    if(!c)return;
+    if(t.dataset.tvLabel){tvS.label[id]=t.dataset.tvLabel;tvBar(c,id);c.draw();return}
+    if(t.dataset.tvClip){tvS.clip[id]=!tvS.clip[id];tvApply(c,id);tvBar(c,id);return}
+    if(t.dataset.tvExpand){const panel=c.canvas.closest('.panel'),grid=panel.parentElement,on=!panel.classList.contains('tv-expanded');panel.classList.toggle('tv-expanded',on);[...grid.children].forEach(p=>{if(p!==panel)p.classList.toggle('tv-hidden',on)});tvBar(c,id);setTimeout(()=>c.resize(),30)}});
+
+  const tvRT=renderers.trend;renderers.trend=function(){tvRT.apply(this,arguments);try{const c=state.charts.get('itemCumulativeTrend');if(c&&tvS.view==='improved'){tvApply(c,'itemCumulativeTrend');tvBar(c,'itemCumulativeTrend')}}catch(e){console.error('tv2',e)}};
+
 })();
 </script>
+<style id="tv-chart-style">
+.tv-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px;font-size:12px}
+.tv-lab{font-weight:700;color:#475569;margin-right:2px}
+.tv-sep{width:1px;height:16px;background:#cbd5e1;margin:0 6px}
+.grid>.panel.tv-expanded{grid-column:1/-1!important}
+.grid>.panel.tv-hidden{display:none!important}
+</style>
 <style id="raw-upload-controls-style">
 .dashboard-viewport>.app [data-page="review13"] .review-table tbody .review-major{text-align:left}
 [data-page="review13"] .review-table th,[data-page="review13"] .review-table td{border:1px solid transparent;box-shadow:inset -.5px -.5px 0 #cbd5e1}
