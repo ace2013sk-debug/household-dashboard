@@ -596,11 +596,12 @@ document.addEventListener('mousemove',stopTrendChartHover,true);
     if(!area||labels.length<2)return;
     wrap.style.left='0';wrap.style.right='0';wrap.style.display='block';wrap.style.setProperty('top','auto','important');wrap.style.setProperty('bottom','84px','important');wrap.style.height='0px';
     labels.forEach((label,index)=>{
-      const x=area.left+(area.right-area.left)*index/(labels.length-1);
+      const sx=chart.scales&&chart.scales.x,px=sx?sx.getPixelForValue(index):NaN,x=(Number.isFinite(px)?px:area.left+(area.right-area.left)*index/(labels.length-1))+(canvas.offsetLeft||0);
       label.style.position='absolute';label.style.top='0';label.style.left=`${x}px`;label.style.width='auto';label.style.transform='translateX(-50%)';label.style.whiteSpace='nowrap';label.style.textAlign='center';
     });
     if(!canvas.__netWorthYearLabelResizeObserver){canvas.__netWorthYearLabelResizeObserver=new ResizeObserver(install);canvas.__netWorthYearLabelResizeObserver.observe(canvas)}
   };
+  try{Chart.register({id:'nwYearLabelSync',afterRender(c){if(c.canvas&&c.canvas.id==='netWorthCumulative')install()}})}catch(e){}
   new MutationObserver(install).observe(document.body,{childList:true,subtree:true});
   setTimeout(install,0);
 })();
