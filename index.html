@@ -331,6 +331,115 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     </div>
   </main>
 </div></div>
+<style id="xl-colsize-css">
+.xl-wrap.xlcs-hover,.xl-wrap.xlcs-hover *,body.xlcs-drag,body.xlcs-drag *{cursor:col-resize!important}
+body.xlcs-drag{user-select:none}
+.xl-wrap .xl-table thead th{touch-action:none}
+</style>
+<script id="xl-colsize">
+/* XL_COLSIZE_V1 ─ 재무 리뷰 표: 열 오른쪽 경계를 끌어 너비 조절(더블클릭=자동 너비), 조절값은 이 브라우저에 저장 */
+(function () {
+  'use strict';
+  const EDGE = 6, MINW = 28;
+  const keyOf = (wrap) => 'xlColW:' + location.pathname + ':' + (wrap.closest('.review-item-hierarchy-panel') ? 'item' : 'review');
+  const load = (wrap) => { try { return JSON.parse(localStorage.getItem(keyOf(wrap))) || {}; } catch (e) { return wrap.__xlcs || {}; } };
+  const save = (wrap, v) => { wrap.__xlcs = v; try { localStorage.setItem(keyOf(wrap), JSON.stringify(v)); } catch (e) {} };
+  const colsOf = (t) => [...t.querySelectorAll(':scope > colgroup > col')];
+  const px = (c) => parseFloat(c.style.width) || 0;
+  /* 열 너비 반영 후 표 전체 너비와 왼쪽 고정 열 위치를 다시 계산 */
+  function layout(t) {
+    const w = colsOf(t).map(px);
+    t.style.width = w.reduce((a, b) => a + b, 0) + 'px';
+    const pos = [0, w[0], w[0] + w[1], w[0] + w[1] + w[2] + w[3]];
+    t.querySelectorAll('tr').forEach((tr) => { let k = 0; [...tr.children].forEach((c) => { if (c.style.left !== '' && k < 4) c.style.left = pos[k++] + 'px'; }); });
+  }
+  /* 자동 맞춤(월 열이 접혀 있을 때 화면 폭에 맞춤) */
+  function fit(wrap, base, monthOpen) {
+    const t = wrap.querySelector('.xl-table'); if (!t) return;
+    const cols = colsOf(t), avail = wrap.clientWidth - 2, n = cols.length - 5;
+    cols.forEach((c, i) => { c.style.width = (i < 5 ? base[i] : base[c.dataset.k && /-\d+$/.test(c.dataset.k) ? 5 : 6]) + 'px'; });
+    wrap.style.overflowX = 'auto';
+    if (!monthOpen && avail >= 300 && n > 0) {
+      const L = base.slice(0, 5).reduce((a, b) => a + b, 0), MIN = 96; let s = 1, dw;
+      if (avail - L >= n * MIN) dw = (avail - L) / n;
+      else { s = Math.max(0.62, (avail - n * MIN) / L); dw = (avail - L * s) / n; if (dw < 70) dw = Math.max(60, (avail - L * s) / n); }
+      cols.forEach((c, i) => { c.style.width = (i < 5 ? Math.floor(base[i] * s) : Math.floor(dw)) + 'px'; });
+    }
+    layout(t);
+  }
+  /* 저장해 둔 사용자 너비 적용 */
+  function apply(wrap) {
+    const t = wrap && wrap.querySelector('.xl-table'); if (!t) return;
+    const saved = load(wrap); let hit = false;
+    colsOf(t).forEach((c) => { c.dataset.auto = px(c); const v = saved[c.dataset.k]; if (v) { c.style.width = v + 'px'; hit = true; } });
+    if (hit) { layout(t); wrap.style.setProperty('overflow-x', 'auto', 'important'); }
+  }
+  /* 셀이 끝나는 열 번호(병합 고려) */
+  function endCol(cell) {
+    const t = cell.closest('table'), sec = cell.parentElement.parentElement;
+    const busy = [];
+    for (let r = 0; r < sec.rows.length; r++) {
+      let x = 0;
+      for (const c of sec.rows[r].cells) {
+        while (busy[r] && busy[r][x]) x++;
+        for (let i = 1; i < c.rowSpan; i++) { busy[r + i] = busy[r + i] || []; for (let j = 0; j < c.colSpan; j++) busy[r + i][x + j] = 1; }
+        if (c === cell) return x + c.colSpan - 1;
+        x += c.colSpan;
+      }
+      if (sec.rows[r] === cell.parentElement) break;
+    }
+    return -1;
+  }
+  function edgeAt(e) {
+    const cell = e.target.closest && e.target.closest('.xl-wrap .xl-table th, .xl-wrap .xl-table td'); if (!cell) return null;
+    const r = cell.getBoundingClientRect();
+    let target = null, i;
+    if (r.right - e.clientX <= EDGE) { target = cell; i = endCol(cell); }
+    else if (e.clientX - r.left <= EDGE && cell.previousElementSibling) { target = cell.previousElementSibling; i = endCol(target); }
+    else if (e.clientX - r.left <= EDGE) { i = endCol(cell) - cell.colSpan; }
+    else return null;
+    if (i < 0) return null;
+    const t = cell.closest('table'), col = colsOf(t)[i];
+    return col ? { t, col, wrap: cell.closest('.xl-wrap') } : null;
+  }
+  let drag = null, justDragged = false;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    const h = edgeAt(e); if (!h) return;
+    e.preventDefault();
+    const rendered = h.col.getBoundingClientRect().width || px(h.col);
+    const scale = h.t.getBoundingClientRect().width / h.t.offsetWidth || 1; /* 화면 확대·축소 보정 */
+    drag = { ...h, x: e.clientX, w: px(h.col) || rendered, scale, moved: false };
+    document.body.classList.add('xlcs-drag');
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (drag) {
+      const d = (e.clientX - drag.x) / drag.scale; if (Math.abs(d) > 1) drag.moved = true;
+      if (!drag.moved) return;
+      drag.col.style.width = Math.max(MINW, Math.round(drag.w + d)) + 'px';
+      layout(drag.t); drag.wrap.style.setProperty('overflow-x', 'auto', 'important');
+      return;
+    }
+    const w = e.target.closest && e.target.closest('.xl-wrap'); if (w) w.classList.toggle('xlcs-hover', !!edgeAt(e));
+  }, true);
+  function stop() {
+    if (!drag) return;
+    if (drag.moved) { const s = load(drag.wrap); s[drag.col.dataset.k] = px(drag.col); save(drag.wrap, s); justDragged = true; setTimeout(() => { justDragged = false; }, 50); }
+    document.body.classList.remove('xlcs-drag'); drag = null;
+  }
+  document.addEventListener('pointerup', stop, true);
+  document.addEventListener('pointercancel', stop, true);
+  /* 경계를 끈 직후의 클릭은 셀 동작(항목 차트 이동 등)으로 넘기지 않는다 */
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.xl-wrap') && !e.target.closest('button') && (justDragged || edgeAt(e))) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('dblclick', (e) => {
+    const h = edgeAt(e); if (!h) return;
+    e.preventDefault(); e.stopPropagation();
+    const s = load(h.wrap); delete s[h.col.dataset.k]; save(h.wrap, s);
+    h.col.style.width = (parseFloat(h.col.dataset.auto) || px(h.col)) + 'px'; layout(h.t);
+  }, true);
+  window.xlColSize = { apply, fit, layout };
+})();
+</script>
 <script>
 const RAW_CONTRACT=JSON.parse(document.getElementById('raw-finance-v2-contract').textContent);
 let FINANCIAL_REVIEW_CONTRACT=JSON.parse(document.getElementById('financial-review-contract').textContent);
@@ -512,7 +621,7 @@ function xlr3Fmt(v,nf,isRatio){
   return n<0?{t:`(${(-n).toLocaleString('ko-KR')})`,cls:' neg'}:{t:n.toLocaleString('ko-KR'),cls:''};
 }
 function xlr3Fit(wrap){try{const t=wrap&&wrap.querySelector('.xl-table');if(!t)return;wrap.style.setProperty('overflow-x','auto','important');const cols=[...t.querySelectorAll('colgroup col')],base=[XLR3_W.b,XLR3_W.c,XLR3_W.d,XLR3_W.d,XLR3_W.g];if(cols.length<=5)return;const monthOpen=xlr3Years.size>0,avail=wrap.clientWidth-2;if(monthOpen||avail<300)return;const n=cols.length-5,L=base.reduce((a,b)=>a+b,0),MIN=96;let s=1,dw;if(avail-L>=n*MIN){dw=(avail-L)/n}else{s=Math.max(.62,(avail-n*MIN)/L);dw=(avail-L*s)/n;if(dw<70)dw=Math.max(60,(avail-L*s)/n)}const w=base.map(x=>Math.floor(x*s)),dws=Math.floor(dw);cols.forEach((c,i)=>c.style.width=(i<5?w[i]:dws)+'px');t.style.width=(w.reduce((a,b)=>a+b,0)+n*dws)+'px';wrap.style.setProperty('overflow-x','hidden','important');const pos=[0,w[0],w[0]+w[1],w[0]+w[1]+w[2]+w[3]];t.querySelectorAll('tr').forEach(tr=>{let k=0;[...tr.children].forEach(c=>{if(c.style.left!==''&&k<4){c.style.left=pos[k]+'px';k++}})})}catch(e){}}
-let __xlr3FitTimer=0;window.addEventListener('resize',()=>{clearTimeout(__xlr3FitTimer);__xlr3FitTimer=setTimeout(()=>document.querySelectorAll('.xl-wrap').forEach(xlr3Fit),150)});
+let __xlr3FitTimer=0;window.addEventListener('resize',()=>{clearTimeout(__xlr3FitTimer);__xlr3FitTimer=setTimeout(()=>document.querySelectorAll('.xl-wrap').forEach(w=>{xlr3Fit(w);window.xlColSize.apply(w)}),150)});
 function renderReviewXl(){
   const embed=arguments[0] instanceof Element?arguments[0]:null,OPEN=embed?xlr3OpenItem:xlr3Open,pageId=state.page==='review13'?'review13':'review',b=embed||pageBody(pageId);
   REVIEW_VALUE_CACHE=new Map();
@@ -538,7 +647,7 @@ function renderReviewXl(){
   groups.forEach(g=>{const on=xlr3Years.has(g.y);head+=`<th colspan="${g.n}" class="xl-yr" style="background:${yc(g.y)}">${g.toggle?`<button type="button" class="xl-ytog" data-xl3-year="${g.y}" aria-expanded="${on}" title="${on?'월 열 접기':'월 열 펼치기'}">${on?'−':'+'}</button>`:''}${g.y}년</th>`});
   head+='</tr><tr class="xl-h2">'+cols.map(c=>`<th style="background:${yc(c.year)}">${String(c.year).slice(2)}년</th>`).join('')+'</tr><tr class="xl-h3">';
   head+=cols.map(c=>{const m=c.type==='month';return`<th style="background:${m?(c.year===2026?XLR3.mcol[c.month-1]:yc(c.year)):'#000'}">${m?`${c.month}월`:c.type==='average'?'월평균':'소계'}</th>`}).join('')+'</tr>';
-  const colgroup=`<colgroup>${[W.b,W.c,W.d,W.d,W.g,...cols.map(c=>c.type==='month'?W.m:W.s)].map(w=>`<col style="width:${w}px">`).join('')}</colgroup>`;
+  const colKeys=['b','c','d1','d2','g',...cols.map(c=>c.type==='month'?`${c.year}-${c.month}`:`${c.year}-${c.type==='average'?'avg':'sum'}`)],colgroup=`<colgroup>${[W.b,W.c,W.d,W.d,W.g,...cols.map(c=>c.type==='month'?W.m:W.s)].map((w,i)=>`<col data-k="${colKeys[i]}" style="width:${w}px">`).join('')}</colgroup>`;
   const tint=(hex,a)=>'#'+[1,3,5].map(k=>Math.round(255-(255-parseInt(hex.slice(k,k+2),16))*a).toString(16).padStart(2,'0')).join('');
   const LEG={'#3F5EE8':'#405DE6','#E8811A':'#405DE6','#8A36BD':'#E4336F','#0A7142':'#FDAF43'};
   const legend=(id,r)=>{const base=id===7?'#0A6B4E':LEG[r.sb&&r.sb[0]];if(!base)return r;const soft=x=>(x&&x[0]&&x[0]!=='#F7F8FA'?[tint(base,r.l===0?0.28:0.11),x[1],x[2]]:x);return{...r,sb:[base,base==='#FDAF43'?'#1F2A44':'#FFFFFF',1],sc:soft(r.sc),sd:soft(r.sd),sg:soft(r.sg)}};
@@ -570,7 +679,7 @@ function renderReviewXl(){
   const width=W.b+W.c+W.d*2+W.g+cols.reduce((s,c)=>s+(c.type==='month'?W.m:W.s),0),unit=window.__chartDisplayUnit==='billion'?'억원':'원';
   const __xlHtml=`<div class="review-toolbar"><div class="xl-title">${embed?'■ 재무 리뷰 항목':'■ 2. 재무 리뷰'}<small>엑셀 「1.리뷰_26년」 양식 · 단위 ${unit}</small></div>${embed?`<span class="chart-mode-controls"><button class="chart-mode-button${state.reviewItemMultiSelect?' active':''}" type="button" data-review-item-multi-toggle aria-pressed="${!!state.reviewItemMultiSelect}">중복 선택</button><button class="chart-mode-button" type="button" data-review-item-clear>모두 제외</button></span>`:''}<span class="chart-mode-controls" data-review-unit-controls="true"><button class="chart-mode-button" type="button" data-xl3-unit="billion" aria-pressed="${unit==='억원'}">단위: 억원</button><button class="chart-mode-button" type="button" data-xl3-unit="won" aria-pressed="${unit==='원'}">단위: 원</button></span><span class="review-source">${esc(FINANCIAL_REVIEW_CONTRACT.sheetName)}</span></div><div class="xl-note">※ 총계 = ①+②+③+④ / ⑤ 가족·⑥ 이체는 총계 제외 / 지출은 (−) <span class="xl-levels">단계 <button type="button" data-xl3-level="1">1</button><button type="button" data-xl3-level="2">2</button><button type="button" data-xl3-level="3">3</button></span><br>※ 왼쪽 [+]로 펼치기 / 연도 머리글의 [+]로 월 열 펼치기 / 항목 이름을 누르면 ${embed?'아래 차트에 반영':'「선택 항목 차트」로 이동'} / 피벗 합계 대조: 하단 「합계 대조」</div><div class="xl-wrap"><table class="xl-table" style="width:${width}px">${colgroup}<thead>${head}</thead><tbody>${body}</tbody></table></div>`;
   if(embed){embed.className='panel span-12 xl-panel review-panel xlr3 review-item-hierarchy-panel';embed.innerHTML=__xlHtml}else b.innerHTML=`<article class="panel xl-panel review-panel xlr3">${__xlHtml}</article>`;
-  const wrap=b.querySelector('.xl-wrap');xlr3Fit(wrap);wrap.scrollLeft=scroll[0];wrap.scrollTop=scroll[1];
+  const wrap=b.querySelector('.xl-wrap');xlr3Fit(wrap);window.xlColSize.apply(wrap);wrap.scrollLeft=scroll[0];wrap.scrollTop=scroll[1];
   bindReviewItemCells(b);
   if(embed)reviewItemSelectionEntries().forEach(en=>b.querySelector(`[data-r="${Number(en.rowIndex)}"] .review-${en.level}`)?.classList.add('is-selected'));
   b.querySelectorAll('[data-xl3-row]').forEach(x=>x.onclick=e=>{e.stopPropagation();const id=Number(x.dataset.xl3Row);OPEN.has(id)?OPEN.delete(id):OPEN.add(id);renderReviewXl(embed)});
