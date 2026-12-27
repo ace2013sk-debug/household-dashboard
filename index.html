@@ -293,12 +293,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     <div class="brand"><span class="brand-mark">▥</span><span>3. 엑셀 가계부</span></div>
     <nav class="menu">
       <button class="nav-item" data-page-target="jihyePlan"><span class="nav-icon">✦</span>지혜 기획</button>
-      <button class="nav-item active" data-page-target="netWorth"><span class="nav-icon">◉</span>순자산_현황</button>
       <button class="nav-item" data-page-target="trend"><span class="nav-icon">⌁</span>추세 차트</button>
       <button class="nav-item" data-page-target="review"><span class="nav-icon">▤</span>RAW DATA</button>
       <button class="nav-item" data-page-target="trend13"><span class="nav-icon">⌁</span>추세_13개월</button>
       <button class="nav-item" data-page-target="review13"><span class="nav-icon">▤</span>리뷰_13개월</button>
       <button class="nav-item" data-page-target="summary"><span class="nav-icon">▦</span>핵심 요약</button>
+      <button class="nav-item active" data-page-target="netWorth"><span class="nav-icon">◉</span>순자산_현황</button>
       <button class="nav-item" data-page-target="reviewItem"><span class="nav-icon">▥</span>선택 항목 차트</button>
       <button class="nav-item" data-page-target="chartLabor"><span class="nav-icon">▥</span>근로소득</button>
       <button class="nav-item" data-page-target="chartBusiness"><span class="nav-icon">↗</span>사업소득</button>
@@ -4362,7 +4362,7 @@ body #RAW_FINANCE_DASHBOARD_V2.app,body .dashboard-viewport>.app{grid-template-c
 html body #RAW_FINANCE_DASHBOARD_V2 .sidebar .menu-label{font-size:11px!important}
 </style>
 <script id="sidebar-unify-a42-script">
-(()=>{const G=[['지혜 기획','개요'],['추세 차트','추세·리뷰'],['선택 항목 차트','소득 차트'],['매뉴얼','도움말']];
+(()=>{const G=[['지혜 기획','개요'],['추세 차트','추세·리뷰'],['매뉴얼','도움말']];
 const run=()=>{const m=document.querySelector('.sidebar .menu');if(!m)return;G.forEach(([n,l])=>{const it=[...m.querySelectorAll('.nav-item')].find(b=>b.textContent.replace(/\s/g,'').endsWith(n.replace(/\s/g,'')));if(!it)return;const p=it.previousElementSibling;if(p&&p.classList.contains('menu-label')&&p.textContent===l)return;if(p&&p.classList.contains('menu-label'))p.remove();const d=document.createElement('div');d.className='menu-label';d.textContent=l;it.parentNode.insertBefore(d,it)})};
 run();new MutationObserver(run).observe(document.body,{childList:true,subtree:true})})();
 </script>
